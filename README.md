@@ -114,17 +114,29 @@ On first start KDE shows a portal dialog: confirm `Meta+Space`. After that the b
 
 ### Windows
 
-Tested on Windows 11 with Python 3.13.
+Runs natively on Windows 11 with Python 3.13 or newer. Run it from PowerShell, not WSL: under WSL Python reports itself as Linux, so blabble loads the KDE/Wayland backend. That backend can't register a global hotkey for Windows apps, type into them, or put an icon in the Windows tray.
+
+First check which Python you have:
+
+```powershell
+python --version    # must be 3.13 or newer
+```
+
+If that fails, opens the Microsoft Store, or prints an older version, install Windows Python (a Python inside WSL doesn't count):
+
+1. Download the current Python 3.14 Windows installer from python.org and run it. If it asks, tick **"Add python.exe to PATH"**.
+2. Open a new PowerShell window and run `python --version` again. It should print 3.14.x.
+3. If it still opens the Microsoft Store, turn off the `python.exe` and `python3.exe` aliases under *Settings → Apps → Advanced app settings → App execution aliases*.
+
+You don't need to install any Python packages by hand: the `pip install -e .` below pulls in all the Windows dependencies (`pynput`, `pyperclip`, `pystray`, `pillow`, `sounddevice`).
 
 ```powershell
 git clone https://github.com/rmatzker/blabble.git
 cd blabble
-py -3.13 -m venv .venv
-.venv\Scripts\pip install -e .
+python -m venv .venv
+.venv\Scripts\python -m pip install -e .
 .venv\Scripts\python -m blabble
 ```
-
-Dependencies install automatically via platform markers (`pynput`, `pyperclip`, `pystray`, `pillow`, `sounddevice`).
 
 Defaults on Windows:
 - Hotkey: `Ctrl+Shift+Space` (configurable in `%APPDATA%\blabble\config.toml`; set `toggle = "RightCtrl"` to trigger on a lone tap of Right Ctrl instead)
@@ -132,7 +144,7 @@ Defaults on Windows:
 - Data: `%LOCALAPPDATA%\blabble\` (sounds, optional recordings)
 - Tray: red dot when recording, gray otherwise
 
-To autostart at login, drop a shortcut to `pythonw.exe -m blabble` (use `pythonw`, not `python`, to suppress the console window) into `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`.
+To autostart at login, drop a shortcut to `<repo>\.venv\Scripts\pythonw.exe -m blabble` (the venv's `pythonw`, so it finds blabble and doesn't open a console window) into `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`.
 
 ---
 
