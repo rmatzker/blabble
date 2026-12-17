@@ -1,9 +1,9 @@
 import os
-import re
 import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 def _platform_paths() -> tuple[Path, Path]:
@@ -147,17 +147,48 @@ def load(path: Path = CONFIG_PATH) -> Config:
     )
 
 
+def save_values(updates: dict[str, dict[str, Any]], path: Path = CONFIG_PATH) -> None:
+    """Write {section: {key: value}} into config.toml, keeping comments,
+    layout and every key not named. Creates the file if it's missing."""
+    import tomlkit  # only needed when writing; keeps startup imports lean
+
+    if path.exists():
+        doc = tomlkit.parse(path.read_text(encoding="utf-8"))
+    else:
+        doc = tomlkit.document()
+        doc.add(tomlkit.comment("blabble config: keys left out use built-in defaults."))
+        doc.add(tomlkit.comment("See config.toml.example in the repo for every option."))
+
+    for section, values in updates.items():
+        if section not in doc:
+            doc.add(tomlkit.nl())
+            doc.add(section, tomlkit.table())
+        table = doc[section]
+        for key, value in values.items():
+            if key in table:
+                _replace_keeping_comment(table, key, value)
+            else:
+                table.add(key, value)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _replace_keeping_comment(table, key: str, value: Any) -> None:
+    """Swap a value in place; keep its trailing comment in the same column."""
+    import tomlkit
+
+    old = table.item(key)  # table[key] unwraps bools to plain Python values
+    new = tomlkit.item(value)
+    comment = getattr(getattr(old, "trivia", None), "comment", "")
+    if comment:
+        width = len(old.as_string()) + len(old.trivia.comment_ws)
+        new.trivia.comment = comment
+        new.trivia.comment_ws = " " * max(1, width - len(new.as_string()))
+    table[key] = new
+
+
 def update_press_enter_after(value: bool, path: Path = CONFIG_PATH) -> None:
-    """Rewrite press_enter_after in config.toml without touching comments or other keys."""
-    if not path.exists():
-        return
-    text = path.read_text()
-    new_value = "true" if value else "false"
-    pattern = re.compile(r"^(\s*press_enter_after\s*=\s*)(?:true|false)(.*)$", re.MULTILINE)
-    new_text, n = pattern.subn(rf"\g<1>{new_value}\g<2>", text)
-    if n == 0:
-        if "[paste]" in new_text:
-            new_text = new_text.replace("[paste]", f"[paste]\npress_enter_after = {new_value}", 1)
-        else:
-            new_text = new_text.rstrip() + f"\n\n[paste]\npress_enter_after = {new_value}\n"
-    path.write_text(new_text)
+    save_values({"paste": {"press_enter_after": value}}, path)

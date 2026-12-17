@@ -97,6 +97,7 @@ Requirements:
 - `wtype` (typing simulation): `sudo pacman -S wtype` (or your distro's equivalent)
 - `libpulse` (paplay for sound cues): `sudo pacman -S libpulse`
 - `wl-clipboard` + `ydotool` if you want the clipboard paste method (faster, default)
+- `tk` for the Settings dialog: `sudo pacman -S tk`
 - Python 3.13+
 
 ```bash
@@ -150,12 +151,16 @@ To autostart at login, drop a shortcut to `<repo>\.venv\Scripts\pythonw.exe -m b
 
 ## Part 3 — Configure `config.toml`
 
-The file is copied from `config.toml.example` on first install. Location:
+For the common settings, use **Settings…** in the tray icon's menu. The dialog covers the server URL (with a connection test), hotkey, microphone, pasting, start/stop sounds and recording limits. Saving applies the changes right away, no restart needed. It only rewrites the values you changed, so comments and hand edits in the file survive.
+
+Everything else (text transformations, discard patterns, tray icons) lives in the file itself; the dialog's **Open config file…** button opens it.
+
+The file is copied from `config.toml.example` on first install (on Windows, the dialog creates it the first time you save). Location:
 
 - Linux: `~/.config/blabble/config.toml`
 - Windows: `%APPDATA%\blabble\config.toml`
 
-After editing, restart the client: `systemctl --user restart blabble` (Linux) or relaunch the process (Windows).
+After editing the file by hand, restart the client: `systemctl --user restart blabble` (Linux) or relaunch the process (Windows).
 
 The bits you'll actually want to touch:
 

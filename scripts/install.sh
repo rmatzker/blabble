@@ -11,6 +11,7 @@ missing=()
 command -v wtype >/dev/null    || missing+=(wtype)
 command -v paplay >/dev/null   || missing+=(libpulse)
 command -v python3 >/dev/null  || missing+=(python)
+python3 -c 'import tkinter' 2>/dev/null || missing+=(tk)   # Settings dialog
 
 if (( ${#missing[@]} )); then
     echo "Missing system packages: ${missing[*]}"

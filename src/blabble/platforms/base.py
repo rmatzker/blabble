@@ -47,6 +47,9 @@ class Paste(Protocol):
 class Hotkey(Protocol):
     async def setup(self, shortcuts: list[ShortcutSpec]) -> None: ...
     def on_shortcut(self, shortcut_id: str, callback: AsyncCallback) -> None: ...
+    async def rebind(self, shortcuts: list[ShortcutSpec]) -> None:
+        """Re-register after the configured trigger changed."""
+        ...
 
 
 @runtime_checkable

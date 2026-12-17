@@ -108,6 +108,14 @@ class PynputHotkey:
             if time.monotonic() - self._tap_down_at <= _TAP_MAX_SEC:
                 self._taps[key]()
 
+    async def rebind(self, shortcuts: list[ShortcutSpec]) -> None:
+        self.stop()
+        self._listener = None
+        self._tap_listener = None
+        self._taps = {}
+        self._tap_armed = None
+        await self.setup(shortcuts)
+
     def on_shortcut(self, shortcut_id: str, callback: AsyncCallback) -> None:
         self._callbacks[shortcut_id] = callback
 

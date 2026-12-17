@@ -104,6 +104,11 @@ class PortalHotkey:
                  [s.id for s in shortcuts],
                  f" (new: {new})" if new else "")
 
+    async def rebind(self, shortcuts: list[ShortcutSpec]) -> None:
+        # KWin owns the binding once registered; the config value is only
+        # the initial suggestion. Users rebind in System Settings.
+        log.info("hotkey config changed; on KDE rebind in System Settings → Shortcuts")
+
     def on_shortcut(self, shortcut_id: str, callback: AsyncCallback) -> None:
         self._activated_callbacks[shortcut_id] = callback
 
