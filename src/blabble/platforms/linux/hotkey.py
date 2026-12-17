@@ -155,14 +155,50 @@ class PortalHotkey:
             return
         asyncio.create_task(cb())
 
-    async def _await_response(self, request_path: str, timeout: float = 30.0) -> dict:
+    def _expect_response(self) -> tuple[dict[str, Variant], str, asyncio.Future]:
+        """Start listening for a Request's Response *before* making the call.
+
+        The portal sends the method reply (carrying the request path) and the
+        Response signal back to back. dbus-next dispatches every buffered
+        message in one go, so a fast Response (ListShortcuts needs no UI) is
+        handled before the awaiting coroutine resumes. Registering the future
+        only after the call returned meant that signal was dropped and we
+        sat out the full timeout. The spec makes the path predictable:
+        /org/freedesktop/portal/desktop/request/SENDER/TOKEN.
+        """
+        token = secrets.token_hex(8)
+        sender = self.bus.unique_name.lstrip(":").replace(".", "_")
+        path = f"{PORTAL_PATH}/request/{sender}/{token}"
         future = asyncio.get_event_loop().create_future()
-        self._pending_requests[request_path] = future
+        self._pending_requests[path] = future
+        return {"handle_token": Variant("s", token)}, path, future
+
+    async def _request(self, start, *, timeout: float = 30.0) -> dict:
+        """Run one portal Request: start(opts) issues the call."""
+        opts, path, future = self._expect_response()
         try:
+            returned = await start(opts)
+            if returned != path:
+                # Pre-1.0 portals ignore handle_token; follow what they gave us.
+                self._pending_requests.pop(path, None)
+                if not future.done():
+                    future = asyncio.get_event_loop().create_future()
+                    self._pending_requests[returned] = future
+                path = returned
             return await asyncio.wait_for(future, timeout=timeout)
-        except asyncio.TimeoutError:
-            self._pending_requests.pop(request_path, None)
-            raise
+        finally:
+            self._pending_requests.pop(path, None)
+
+    async def _retrying(self, what: str, start, *, timeout: float, attempts: int = 3) -> dict:
+        """_request with retries on timeout. Only for idempotent calls."""
+        for attempt in range(1, attempts + 1):
+            try:
+                return await self._request(start, timeout=timeout)
+            except asyncio.TimeoutError:
+                if attempt == attempts:
+                    raise
+                log.warning("portal %s timed out (attempt %d/%d); retrying",
+                            what, attempt, attempts)
 
     async def _register_app_id(self) -> None:
         # xdg-desktop-portal >= 1.22 makes GlobalShortcuts.CreateSession fail
@@ -188,18 +224,21 @@ class PortalHotkey:
         # portal stores per-app bindings under [token_<session_handle_token>]
         # in kglobalshortcutsrc. A fresh random token every run = a fresh
         # consent prompt every run, plus an orphan group left behind.
-        opts = {
-            "handle_token": Variant("s", secrets.token_hex(8)),
-            "session_handle_token": Variant("s", "blabble"),
-        }
-        request_path = await self._gs_iface.call_create_session(opts)
-        result = await self._await_response(request_path)
+        # Not retried: a second CreateSession with the same token while the
+        # first may still be live would collide.
+        async def start(opts):
+            opts["session_handle_token"] = Variant("s", "blabble")
+            return await self._gs_iface.call_create_session(opts)
+
+        result = await self._request(start)
         return result["session_handle"].value
 
     async def _list_shortcuts(self) -> list[tuple[str, dict]]:
-        opts = {"handle_token": Variant("s", secrets.token_hex(8))}
-        request_path = await self._gs_iface.call_list_shortcuts(self.session_handle, opts)
-        result = await self._await_response(request_path)
+        result = await self._retrying(
+            "ListShortcuts",
+            lambda opts: self._gs_iface.call_list_shortcuts(self.session_handle, opts),
+            timeout=10.0,
+        )
         shortcuts_var = result.get("shortcuts")
         if shortcuts_var is None:
             return []
@@ -215,11 +254,10 @@ class PortalHotkey:
                 opts["preferred_trigger"] = Variant("s", s.preferred_trigger)
             binding.append([s.id, opts])
 
-        opts = {"handle_token": Variant("s", secrets.token_hex(8))}
-        request_path = await self._gs_iface.call_bind_shortcuts(
-            self.session_handle,
-            binding,
-            "",
-            opts,
+        # First run shows a KDE consent dialog, so give the user time.
+        await self._retrying(
+            "BindShortcuts",
+            lambda opts: self._gs_iface.call_bind_shortcuts(
+                self.session_handle, binding, "", opts),
+            timeout=60.0,
         )
-        await self._await_response(request_path)
